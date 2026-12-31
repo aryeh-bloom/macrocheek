@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta property="og:title" content="A recipe for MacroCheek">
+<meta property="og:description" content="Tap to add it to your recipes.">
+<title>A recipe for MacroCheek</title>
+<style>
+  :root { color-scheme: light dark; --page: #f4f4f6; --card: #fff; --text: #111; --quiet: #63636b; --accent: #1f6fd0; }
+  @media (prefers-color-scheme: dark) { :root { --page: #0b0b0b; --card: #191919; --text: #f5f5f5; --quiet: #a5a5ad; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100svh; display: grid; place-items: center; padding: 24px 16px; background: var(--page); color: var(--text); font: 17px/1.45 -apple-system, system-ui, sans-serif; }
+  main { width: 100%; max-width: 400px; background: var(--card); border-radius: 20px; padding: 24px; }
+  h1 { margin: 0 0 4px; font-size: 24px; line-height: 1.2; overflow-wrap: anywhere; }
+  p { margin: 0; color: var(--quiet); }
+  ul { margin: 16px 0 0; padding: 0; list-style: none; }
+  li { padding: 8px 0; border-top: 1px solid color-mix(in srgb, var(--quiet) 25%, transparent); overflow-wrap: anywhere; }
+  a { display: block; margin: 24px 0 12px; padding: 14px; border-radius: 14px; background: var(--accent); color: #fff; font-weight: 600; text-align: center; text-decoration: none; }
+  a:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+  small { display: block; color: var(--quiet); font-size: 14px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="name">A recipe for MacroCheek</h1>
+  <p id="detail">Someone shared a recipe with you.</p>
+  <ul id="items" hidden></ul>
+  <a id="open" hidden>Add to MacroCheek</a>
+  <small id="help">Open this link on an iPhone that has MacroCheek installed.</small>
+</main>
+<script>
+// The recipe is in the part of the address after "#", which browsers never send to a server.
+// It ends in "z" so that apps which trim punctuation from links can't damage it.
+const $ = id => document.getElementById(id);
+
+async function unpack(text) {
+  const raw = atob(text.replace(/-/g, "+").replace(/_/g, "/"));
+  const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return JSON.parse(await new Response(stream).text());
+}
+
+function show(recipe) {
+  $("name").textContent = recipe.name;
+  document.title = recipe.name;
+  let calories = 0, protein = 0;
+  for (const item of recipe.ingredients) {
+    const unit = { grams: 1, ounces: 28.349523125, pounds: 453.59237, kilograms: 1000 }[item.unit] ?? item.servingGrams;
+    const hundreds = item.quantity * unit / 100;
+    calories += (item.per100g.calories ?? 0) * hundreds;
+    protein += (item.per100g.protein ?? 0) * hundreds;
+    const row = document.createElement("li");
+    row.textContent = item.name;
+    $("items").append(row);
+  }
+  $("detail").textContent = `${Math.round(calories / recipe.portions)} kcal and ${Math.round(protein / recipe.portions)} g protein per portion`;
+  $("items").hidden = false;
+}
+
+const packed = /^#([A-Za-z0-9_-]{8,60000})z$/.exec(location.hash)?.[1];
+if (packed) {
+  const link = `macrocheek://recipe/${packed}z`;
+  $("open").href = link;
+  $("open").hidden = false;
+  $("help").textContent = "Nothing happens? Open this link on an iPhone that has MacroCheek installed.";
+  unpack(packed).then(show).catch(() => {});  // Only the preview is lost; the button still works.
+  if (/iPhone|iPod/.test(navigator.userAgent)) location.href = link;
+} else if (location.hash) {
+  $("name").textContent = "This link is incomplete";
+  $("detail").textContent = "Ask for the recipe to be sent again.";
+  $("help").hidden = true;
+}
+addEventListener("hashchange", () => location.reload());
+</script>
+</body>
+</html>
